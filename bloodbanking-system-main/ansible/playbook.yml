@@ -1,0 +1,38 @@
+- name: Deploy BloodBanking app to Kubernetes
+  hosts: localhost
+  connection: local
+  gather_facts: no
+  vars:
+    kubeconfig: "{{ lookup('env','KUBECONFIG') | default('~/.kube/config', true) }}"
+    k8s_dir: "./k8s"
+  tasks:
+    - name: Check kubectl is available
+      command: kubectl version --client --kubeconfig={{ kubeconfig }}
+      register: kubectl_check
+      failed_when: kubectl_check.rc != 0
+
+    - name: Apply Kubernetes manifests
+      command: kubectl --kubeconfig={{ kubeconfig }} apply -f {{ k8s_dir }}
+      register: apply_result
+
+    - name: Show apply result
+      debug:
+        var: apply_result.stdout_lines
+
+    - name: Wait for backend Deployment rollout
+      command: kubectl --kubeconfig={{ kubeconfig }} rollout status deployment/blood-backend --timeout=120s
+      register: rollout_backend
+      failed_when: rollout_backend.rc != 0
+
+    - name: Wait for frontend Deployment rollout
+      command: kubectl --kubeconfig={{ kubeconfig }} rollout status deployment/blood-frontend --timeout=120s
+      register: rollout_frontend
+      failed_when: rollout_frontend.rc != 0
+
+    - name: Print service info
+      command: kubectl --kubeconfig={{ kubeconfig }} get svc -o wide
+      register: svc_output
+
+    - name: Show services
+      debug:
+        var: svc_output.stdout_lines
